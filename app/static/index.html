@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agente de ventas</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1c2430; --muted:#5d6878; --line:#dfe3ea; --accent:#0b5cad; --accent-soft:#e3effb;
+          --ok:#1f7a3d; --warn:#9a5b00; --bad:#b42318; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; gap:16px; align-items:center; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; }
+  header .meta { color:var(--muted); font-size:13px; }
+  main { display:grid; grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.2fr); gap:16px; padding:16px; max-width:1300px; margin:auto; }
+  @media (max-width: 860px) { main { grid-template-columns:1fr; } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; display:flex; flex-direction:column; min-height:0; }
+  section h2 { font-size:15px; margin:0; padding:12px 16px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  #chat { height: calc(100vh - 160px); min-height:420px; }
+  #msgs { flex:1; overflow:auto; padding:16px; display:flex; flex-direction:column; gap:8px; }
+  .msg { max-width:85%; padding:8px 12px; border-radius:12px; white-space:pre-wrap; }
+  .user { align-self:flex-end; background:var(--accent); color:#fff; border-bottom-right-radius:4px; }
+  .assistant { align-self:flex-start; background:#eef1f5; border-bottom-left-radius:4px; }
+  .assistant.vendedor { background:#e6f4ea; }
+  .who { font-size:11px; color:var(--muted); margin-top:2px; }
+  .steps { align-self:flex-start; font-size:12px; color:var(--muted); }
+  form.send { display:flex; gap:8px; padding:12px; border-top:1px solid var(--line); }
+  input, select, textarea { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+  form.send input { flex:1; }
+  button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--accent); }
+  button.bad { background:#fff; color:var(--bad); border-color:var(--bad); }
+  button:disabled { opacity:.5; cursor:default; }
+  #panel { padding-bottom:12px; }
+  .cot { margin:12px 16px 0; border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .cot .head { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:13px; color:var(--muted); }
+  .estado { font-weight:600; }
+  .estado.pendiente { color:var(--warn); } .estado.enviada { color:var(--ok); } .estado.rechazada, .estado.error_envio { color:var(--bad); }
+  table { width:100%; border-collapse:collapse; margin:8px 0; font-size:14px; }
+  th, td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); }
+  td input { width:100%; padding:4px 6px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; }
+  .row input, .row textarea { flex:1; min-width:160px; }
+  .empty { color:var(--muted); padding:16px; }
+  details { margin:12px 16px 0; font-size:13px; }
+  details pre { white-space:pre-wrap; background:#f3f5f8; padding:8px; border-radius:8px; max-height:300px; overflow:auto; }
+  .pill { font-size:12px; padding:2px 8px; border-radius:99px; background:var(--accent-soft); color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Agente de ventas</h1>
+  <label>Negocio <select id="negocio"></select></label>
+  <span class="meta" id="meta"></span>
+  <button class="ghost" id="nueva">Nueva conversación</button>
+</header>
+<main>
+  <section id="chat">
+    <h2><span>Chat del cliente</span><span class="pill" id="modo">agente</span></h2>
+    <div id="msgs"></div>
+    <form class="send" id="form">
+      <input id="texto" autocomplete="off" placeholder="Escribí tu consulta" maxlength="2000" required>
+      <button>Enviar</button>
+    </form>
+  </section>
+  <section id="panel">
+    <h2><span>Panel del vendedor: cotizaciones</span><button class="ghost" id="refrescar">Actualizar</button></h2>
+    <div id="cots"></div>
+    <details id="trazas"><summary>Traza de la conversación (decisiones, tools, tokens)</summary><pre id="traza"></pre></details>
+  </section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const api = async (url, opts = {}) => {
+  const r = await fetch(url, { headers: { 'content-type': 'application/json' }, ...opts });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail ? (typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)) : r.status);
+  return body;
+};
+let conv = 'web-' + Math.random().toString(36).slice(2, 10);
+const cliente = 'web-demo';
+const slug = () => $('#negocio').value;
+
+function render(mensajes) {
+  $('#msgs').innerHTML = '';
+  for (const m of mensajes) {
+    const d = document.createElement('div');
+    d.className = 'msg ' + m.rol + (m.autor && m.autor !== 'agente' && m.rol === 'assistant' ? ' vendedor' : '');
+    d.textContent = m.texto;
+    $('#msgs').append(d);
+    if (m.rol === 'assistant') {
+      const w = document.createElement('div');
+      w.className = 'who'; w.textContent = m.autor === 'agente' ? 'Agente' : 'Vendedor: ' + m.autor;
+      $('#msgs').append(w);
+    }
+  }
+  $('#msgs').scrollTop = $('#msgs').scrollHeight;
+}
+
+async function cargarConv() {
+  try {
+    const c = await api('/api/conversaciones/' + conv);
+    render(c.mensajes); $('#modo').textContent = c.modo === 'humano' ? 'atiende una persona' : 'agente';
+    const t = await api('/api/conversaciones/' + conv + '/trazas');
+    $('#traza').textContent = t.map(e => `${e.tipo}  ${JSON.stringify(e.datos)}`).join('\n');
+  } catch { render([]); $('#traza').textContent = ''; $('#modo').textContent = 'agente'; }
+}
+
+function fila(it, i, editable) {
+  const precio = it.precio_unitario ?? '';
+  return `<tr><td>${esc(it.codigo)}</td><td>${esc(it.nombre)}</td>
+    <td>${editable ? `<input data-i="${i}" data-k="cantidad" value="${esc(it.cantidad)}">` : esc(it.cantidad)}</td>
+    <td>${editable ? `<input data-i="${i}" data-k="precio_unitario" type="number" min="0" step="1" value="${precio}" placeholder="$ unitario">` : (precio === '' ? '—' : '$' + esc(precio))}</td></tr>`;
+}
+
+async function cargarCots() {
+  const cots = await api(`/api/negocios/${slug()}/cotizaciones`);
+  const box = $('#cots'); box.innerHTML = '';
+  if (!cots.length) { box.innerHTML = '<p class="empty">Todavía no hay cotizaciones. Pedí una desde el chat.</p>'; return; }
+  for (const c of cots) {
+    const pend = c.estado === 'pendiente';
+    const a = c.args;
+    const el = document.createElement('div'); el.className = 'cot';
+    el.innerHTML = `<div class="head"><span class="estado ${esc(c.estado)}">${esc(c.estado.replace('_', ' '))}</span>
+        <span>v${c.version} · ${esc(a.nombre || 'cliente')}${a.empresa ? ' (' + esc(a.empresa) + ')' : ''} · conv ${esc(c.conversacion)}</span></div>
+      <table><thead><tr><th>Código</th><th>Producto</th><th>Cantidad</th><th>Precio unitario</th></tr></thead>
+      <tbody>${a.items.map((it, i) => fila(it, i, pend)).join('')}</tbody></table>
+      <div>Entrega: ${pend ? `<input class="loc" value="${esc(a.localidad)}">` : esc(a.localidad)}</div>
+      ${a.nota_cliente ? `<div>Nota del cliente: ${esc(a.nota_cliente)}</div>` : ''}
+      ${pend ? `<div class="row"><input class="nota" placeholder="Nota para el cliente (opcional)" value="${esc(a.nota_vendedor)}"></div>
+      <div class="row"><button class="ok">Aprobar y enviar</button><button class="ghost save">Guardar cambios</button>
+        <button class="bad no">Rechazar</button></div>` : `<div class="who">${esc(c.nota)}</div>`}`;
+    if (pend) {
+      const leer = () => ({
+        items: a.items.map((it, i) => {
+          const q = el.querySelector(`[data-i="${i}"][data-k="cantidad"]`).value;
+          const p = el.querySelector(`[data-i="${i}"][data-k="precio_unitario"]`).value;
+          return { codigo: it.codigo, cantidad: q, precio_unitario: p === '' ? null : Number(p) };
+        }),
+        localidad: el.querySelector('.loc').value, nota_vendedor: el.querySelector('.nota').value,
+      });
+      const cambio = () => JSON.stringify(leer()) !== JSON.stringify({ items: a.items.map(({ codigo, cantidad, precio_unitario }) => ({ codigo, cantidad, precio_unitario })), localidad: a.localidad, nota_vendedor: a.nota_vendedor || '' });
+      const guardar = () => api(`/api/cotizaciones/${c.id}/editar`, { method: 'POST', body: JSON.stringify({ version: c.version, edicion: leer() }) });
+      el.querySelector('.save').onclick = () => guardar().then(refrescar).catch(e => alert(e.message));
+      el.querySelector('.ok').onclick = async (ev) => {
+        ev.target.disabled = true;
+        try {
+          const v = cambio() ? await guardar() : c;
+          await api(`/api/cotizaciones/${c.id}/aprobar`, { method: 'POST', body: JSON.stringify({ version: v.version, args_hash: v.args_hash }) });
+        } catch (e) { alert(e.message); }
+        refrescar();
+      };
+      el.querySelector('.no').onclick = async () => {
+        const motivo = prompt('Motivo del rechazo'); if (!motivo) return;
+        await api(`/api/cotizaciones/${c.id}/rechazar`, { method: 'POST', body: JSON.stringify({ version: c.version, motivo }) }).catch(e => alert(e.message));
+        refrescar();
+      };
+    }
+    box.append(el);
+  }
+}
+
+const refrescar = () => Promise.all([cargarConv(), cargarCots()]);
+
+$('#form').onsubmit = async (e) => {
+  e.preventDefault();
+  const texto = $('#texto').value.trim(); if (!texto) return;
+  $('#texto').value = '';
+  const d = document.createElement('div'); d.className = 'msg user'; d.textContent = texto; $('#msgs').append(d);
+  const w = document.createElement('div'); w.className = 'steps'; w.textContent = 'El agente está pensando…'; $('#msgs').append(w);
+  try {
+    const t = await api(`/api/negocios/${slug()}/chat`, { method: 'POST', body: JSON.stringify({ conversacion_id: conv, cliente_id: cliente, mensaje: texto }) });
+    await refrescar();
+    const pasos = t.pasos.map(p => p.decision.join('+')).join(' → ');
+    const s = document.createElement('div'); s.className = 'steps';
+    s.textContent = t.respuesta === null ? `Sin respuesta automática (${t.estado})` : `Decisión: ${pasos} · ${t.latencia_ms} ms · ${t.input_tokens + t.output_tokens} tokens · US$ ${t.costo_usd}`;
+    $('#msgs').append(s); $('#msgs').scrollTop = $('#msgs').scrollHeight;
+  } catch (err) { w.textContent = 'Error: ' + err.message; }
+};
+$('#nueva').onclick = () => { conv = 'web-' + Math.random().toString(36).slice(2, 10); refrescar(); };
+$('#refrescar').onclick = refrescar;
+$('#negocio').onchange = () => { $('#nueva').click(); };
+
+(async () => {
+  const [negs, h] = await Promise.all([api('/api/negocios'), api('/api/health')]);
+  $('#negocio').innerHTML = negs.map(n => `<option value="${esc(n.slug)}">${esc(n.nombre)}</option>`).join('');
+  $('#meta').textContent = `Modelo: ${h.llm} (${h.modelo})`;
+  refrescar();
+})();
+</script>
+</body>
+</html>

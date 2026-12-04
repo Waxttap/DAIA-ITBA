@@ -1,0 +1,128 @@
+[
+  {
+    "codigo": "BI40020",
+    "categoria": "Bobinas de limpieza industrial",
+    "nombre": "Bobina industrial",
+    "ficha": "Hoja simple, alta resistencia en húmedo, 100 % celulosa virgen. Extra blanco, ancho 20 cm, pack de 2, pallet de 110 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "BI40025",
+    "categoria": "Bobinas de limpieza industrial",
+    "nombre": "Bobina industrial",
+    "ficha": "Hoja simple, alta resistencia en húmedo, 100 % celulosa virgen. Extra blanco, ancho 25 cm, pack de 2, pallet de 80 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "BI40020H",
+    "categoria": "Bobinas de limpieza industrial",
+    "nombre": "Bobina industrial",
+    "ficha": "Hoja simple, alta resistencia en húmedo. Extra blanco, 400 metros reales, ancho 19 cm, bolsa Tobaut, pack de 2, pallet de 165 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "J308",
+    "categoria": "Papel higiénico institucional",
+    "nombre": "Papel higiénico jumbo (Tobaut Profesional)",
+    "ficha": "8 rollos de 300 m, buje chico. Extra blanco, ancho 9 cm, hoja simple gofrada, 100 % celulosa virgen, embalaje polietileno, pallet de 108 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "JA308",
+    "categoria": "Papel higiénico institucional",
+    "nombre": "Papel higiénico jumbo (Tobaut Profesional)",
+    "ficha": "8 rollos de 300 m, buje grande. Extra blanco, ancho 9 cm, hoja simple gofrada, 100 % celulosa virgen, embalaje polietileno, pallet de 108 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "JL308",
+    "categoria": "Papel higiénico institucional",
+    "nombre": "Papel higiénico institucional",
+    "ficha": "Tissue ultra soft, hoja simple. Extra blanco, cono chico 45 mm, paquete de 8, pallet de 108 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "JLA308",
+    "categoria": "Papel higiénico institucional",
+    "nombre": "Papel higiénico institucional",
+    "ficha": "Tissue ultra soft, hoja simple. Extra blanco, cono ancho 77 mm, paquete de 8, pallet de 108 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "JA506",
+    "categoria": "Papel higiénico institucional",
+    "nombre": "Papel higiénico institucional",
+    "ficha": "Tissue ultra soft, hoja simple. Extra blanco, cono ancho 77 mm, 500 metros reales, paquete de 6, pallet de 80 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "JA506L",
+    "categoria": "Papel higiénico institucional",
+    "nombre": "Papel higiénico institucional",
+    "ficha": "Tissue ultra soft, hoja simple. Extra blanco, cono ancho 77 mm, paquete de 6, pallet de 80 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "TR204",
+    "categoria": "Toallas en rollo",
+    "nombre": "Toalla en rollo (Tobaut Profesional)",
+    "ficha": "4 rollos de 200 m, buje chico. Extra blanco, ancho 19,5 cm, hoja simple gofrada, 100 % celulosa virgen, embalaje polietileno, pallet de 132 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "TR302",
+    "categoria": "Toallas en rollo",
+    "nombre": "Toalla en rollo (Tobaut Profesional)",
+    "ficha": "2 rollos de 300 m, buje chico. Extra blanco, ancho 19,5 cm, hoja simple gofrada, 100 % celulosa virgen, embalaje polietileno, pallet de 165 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "TR106EB",
+    "categoria": "Toallas en rollo",
+    "nombre": "Toalla en rollo",
+    "ficha": "Alta resistencia en húmedo, hoja simple. Extra blanco, ancho 19 cm, bolsa cristal, paquete de 6, pallet de 132 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "TR204EB",
+    "categoria": "Toallas en rollo",
+    "nombre": "Toalla en rollo",
+    "ficha": "Alta resistencia en húmedo, hoja simple. Extra blanco, ancho 19 cm, bolsa Tobaut, paquete de 4, pallet de 132 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "TR206EB",
+    "categoria": "Toallas en rollo",
+    "nombre": "Toalla en rollo",
+    "ficha": "Alta resistencia en húmedo, hoja simple. Extra blanco, ancho 19 cm, bolsa cristal, paquete de 6, pallet de 88 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "TR302EB",
+    "categoria": "Toallas en rollo",
+    "nombre": "Toalla en rollo",
+    "ficha": "Alta resistencia en húmedo, hoja simple. Extra blanco, ancho 19 cm, bolsa Tobaut, paquete de 2, pallet de 165 packs",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "TI2000",
+    "categoria": "Toallas intercaladas",
+    "nombre": "Toalla intercalada",
+    "ficha": "Alta resistencia en húmedo, hoja simple, 100 % celulosa virgen. Extra blanco, caja de 2000 unidades, pallet de 120 cajas",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "TI2500",
+    "categoria": "Toallas intercaladas",
+    "nombre": "Toalla intercalada",
+    "ficha": "Alta resistencia en húmedo, hoja simple, 100 % celulosa virgen. Extra blanco, caja de 2500 unidades, pallet de 120 cajas",
+    "precio": "a cotizar"
+  },
+  {
+    "codigo": "S301000",
+    "categoria": "Toallas intercaladas",
+    "nombre": "Toalla intercalada 30 x 30 cm",
+    "ficha": "Alta resistencia en húmedo, hoja simple, 100 % celulosa virgen. Extra blanco, 30 x 30 cm, caja de 1000 unidades, pallet de 70 cajas",
+    "precio": "a cotizar"
+  }
+]
