@@ -53,6 +53,7 @@
   <label>Negocio <select id="negocio"></select></label>
   <span class="meta" id="meta"></span>
   <button class="ghost" id="nueva">Nueva conversación</button>
+  <a href="/alta" style="color:var(--accent)">Alta de negocio</a>
 </header>
 <main>
   <section id="chat">
@@ -185,6 +186,8 @@ $('#negocio').onchange = () => { $('#nueva').click(); };
 (async () => {
   const [negs, h] = await Promise.all([api('/api/negocios'), api('/api/health')]);
   $('#negocio').innerHTML = negs.map(n => `<option value="${esc(n.slug)}">${esc(n.nombre)}</option>`).join('');
+  const pedido = new URLSearchParams(location.search).get('negocio');
+  if (pedido && negs.some(n => n.slug === pedido)) $('#negocio').value = pedido;
   $('#meta').textContent = `Modelo: ${h.llm} (${h.modelo})`;
   refrescar();
 })();

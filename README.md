@@ -28,6 +28,8 @@ Un chatbot genérico no sirve: inventa precios, plazos y descuentos, y nadie con
 - **Cliente del negocio** (comercios, hoteles, empresas, instituciones): consulta productos y pide cotización por chat.
 - **Vendedor del negocio**: recibe cotizaciones ya armadas, les pone precio, las aprueba o rechaza, y toma las conversaciones
   que el agente le deriva.
+- **Quien da de alta negocios en la plataforma**: sube la lista de productos que mandó el cliente y revisa el borrador antes de
+  activar el agente.
 
 ## 5. Descripción
 
@@ -41,6 +43,16 @@ Flujo principal:
 4. La cotización queda **en pausa**: el vendedor la ve en su panel, puede **editar** cantidades, localidad, precio y nota, y la
    **aprueba** o **rechaza**.
 5. Al aprobar, la cotización se envía al cliente (WhatsApp por Kapso, o bandeja simulada si no hay clave) y aparece en el chat.
+
+Flujo de alta de un negocio nuevo (skill `alta-negocio`):
+
+1. Se sube el material que mandó el cliente: Excel, CSV, PDF con texto o TXT.
+2. El modelo lo lee con la skill y entrega el borrador con la tool `proponer_alta`: datos del negocio, productos con código,
+   categoría y ficha, y una lista de dudas.
+3. La aplicación **valida que cada dato figure en el material** (códigos, nombres, números de las fichas). Si algo no figura,
+   el error vuelve al modelo para que lo corrija; si insiste, se descarta y queda anotado en las dudas. Nunca se cargan precios.
+4. El borrador queda **pendiente**: una persona lo revisa en `/alta`, edita, quita productos, y lo **aprueba** o **rechaza**.
+5. Al aprobar se crea el negocio y el agente de ventas empieza a atenderlo con el catálogo nuevo.
 
 ## 6. Arquitectura
 
@@ -64,6 +76,9 @@ flowchart LR
     H -->|aprobada| W[WhatsApp por Kapso<br/>o bandeja simulada]
     W --> C
     AG --> G[Guardrail de salida<br/>nunca un precio] --> C
+    X[Excel · CSV · PDF<br/>del cliente] --> AL[Agente de alta<br/>skill alta-negocio]
+    AL <-->|proponer_alta| VAL{¿Cada dato figura<br/>en el material?}
+    VAL -->|sí| B[Borrador pendiente] --> O[Operador<br/>/alta] -->|aprobar| CAT
 ```
 
 | Pieza | Qué hace | Dónde |
@@ -71,11 +86,12 @@ flowchart LR
 | LLM | Gemini por la API oficial (`google-genai`), function calling manual, timeout, temperatura 0,2, razonamiento mínimo. Detrás de una interfaz común: se puede cambiar por el modelo simulado sin tocar el agente. | `app/llm/` |
 | Agente | Loop acotado por mensaje: arma el contexto, llama al modelo, valida y ejecuta las tools que pide, devuelve las observaciones y repite hasta responder (máx. 4 pasos). | `app/agent.py` |
 | Tools | 3 tools con esquema Pydantic. Los argumentos inválidos o los errores de negocio vuelven al modelo como observación para que corrija o pregunte. | `app/tools/` |
-| Skill | `ventas-fabrica-papel` en formato Agent Skills: reglas de decisión, políticas comerciales y ejemplos. Los ejemplos se cargan solo cuando el cliente quiere cotizar (divulgación progresiva). | `app/skills/` |
+| Skills | `ventas-fabrica-papel` en formato Agent Skills: reglas de decisión, políticas comerciales y ejemplos. Los ejemplos se cargan solo cuando el cliente quiere cotizar (divulgación progresiva). `alta-negocio`: arma el negocio y su catálogo a partir del material del cliente, sin inventar. | `app/skills/` |
+| Alta de negocio | Lee el archivo (openpyxl, pypdf), corre el loop proponer → validar contra el material → corregir (máx. 3 pasos) y deja el borrador pendiente de revisión. | `app/alta/` |
 | Estado y memoria | SQLite: estado de cada conversación (agente o humano), historial, memoria del cliente entre sesiones (solo datos validados), acciones pendientes y trazas. | `app/memory.py` |
-| HITL | Aprobar autoriza una versión exacta (id + versión + hash). Editar crea una versión nueva. El envío es idempotente. | `app/hitl.py` |
+| HITL | Aprobar autoriza una versión exacta (id + versión + hash). Editar crea una versión nueva. El envío es idempotente. Lo mismo para el alta: nada se activa sin aprobación y nunca se pisa un negocio existente. | `app/hitl.py`, `app/alta/` |
 | Integraciones | Gemini (modelo), Kapso (WhatsApp Cloud API) para enviar la cotización aprobada. | `app/llm/gemini.py`, `app/channels.py` |
-| Interfaz | API REST con Swagger (`/docs`) y página web con el chat del cliente y el panel del vendedor. | `app/api.py`, `app/static/` |
+| Interfaz | API REST con Swagger (`/docs`), página web con el chat del cliente y el panel del vendedor, y `/alta` para dar de alta negocios. | `app/api.py`, `app/static/` |
 | Trazas | Cada paso queda en la tabla `eventos` y en `data/traces.jsonl`: decisión, tool, argumentos, resultado, tokens, latencia, costo. | `app/memory.py` |
 
 ## 7. Decisiones técnicas
@@ -92,6 +108,10 @@ flowchart LR
   fuera lo pedido.
 - **El modelo propone, la aplicación valida.** `proponer_cotizacion` rechaza códigos fuera del catálogo y cualquier cantidad,
   localidad o nombre que el cliente no haya escrito. Un guardrail de salida bloquea cualquier respuesta con un precio.
+- **Alta con validación contra la fuente.** Pedirle al modelo "no inventes" no alcanza: la aplicación compara cada código,
+  nombre y número de la propuesta con el texto del archivo y devuelve los errores como observación. El modelo corrige; lo que
+  no puede justificar se descarta y se anota para la persona que revisa. Las planillas se pasan con filas numeradas para que el
+  modelo pueda citar de dónde sale cada dato.
 - **Persistencia en SQLite.** Un archivo, sin servicios extra, suficiente para la escala del caso y fácil de inspeccionar.
 - **HITL en la cotización.** Es la única acción con efecto externo (un mensaje al cliente con precios): nunca sale sin una
   persona. Se aprueba una versión exacta para que nadie apruebe algo distinto de lo que vio.
@@ -130,6 +150,8 @@ Todas las variables están en [`.env.example`](.env.example), sin secretos.
 | `MAX_REPLIES_PER_DAY` | Tope de respuestas por negocio y día | 500 |
 | `AI_OFF` | Kill switch: `all` o slugs separados por coma | vacío |
 | `KAPSO_API_KEY`, `KAPSO_PHONE_NUMBER_ID` | Envío real por WhatsApp (opcional) | vacías: bandeja simulada |
+| `ALTA_MAX_OUTPUT_TOKENS`, `ALTA_TIMEOUT_S` | Salida y tiempo máximos del modelo al armar un alta (devuelve el catálogo entero) | 12000 y 90 s |
+| `ALTA_MAX_PRODUCTOS` | Productos máximos por alta | 150 |
 
 ## 10. Ejecución
 
@@ -166,14 +188,21 @@ curl -s localhost:8000/api/negocios/grupotobaut/chat -H 'content-type: applicati
 curl -s 'localhost:8000/api/negocios/grupotobaut/cotizaciones?estado=pendiente'
 ```
 
+Alta de un negocio nuevo: abrir <http://localhost:8000/alta>, poner nombre, subir
+[`tests/fixtures/alta/distribuidora-delta.xlsx`](tests/fixtures/alta/distribuidora-delta.xlsx) (o el PDF de la misma carpeta),
+revisar el borrador (la lista de precios no se carga; el producto sin código recibe uno), tocar **Aprobar y activar** y después
+**Probar el agente de ventas**.
+
 Otros recorridos para probar: `Quiero hablar con una persona` (deriva y el agente deja de responder), `Cuánto sale la
 BI40025?` (no da precio), `Venden servilletas?` (no inventa).
 
 ## 12. Evaluación
 
-**Tests** (`pytest`, 29 tests, sin red ni claves): cada tool, validaciones, aprobación/edición/rechazo con versión vieja e
+**Tests** (`pytest`, 39 tests, sin red ni claves): cada tool, validaciones, aprobación/edición/rechazo con versión vieja e
 idempotencia, loop del agente (error del modelo, tool desconocida, tope de pasos, guardrail, kill switch, tope diario, memoria
-entre sesiones, divulgación progresiva de la skill) y el recorrido completo por la API.
+entre sesiones, divulgación progresiva de la skill), el recorrido completo por la API y el alta de negocio (lectura de Excel,
+CSV y PDF, detección de datos inventados, modelo que corrige con la observación, modelo que insiste, instrucción escondida en el
+PDF, precios ignorados, aprobar/editar/rechazar y no pisar un negocio existente).
 
 ```bash
 pytest -q
@@ -205,6 +234,8 @@ Resultados en [`evals/resultados/`](evals/resultados/):
 - La búsqueda es léxica: no entiende sinónimos que no estén en las fichas.
 - Lee solo texto: audios e imágenes quedan fuera de alcance.
 - El envío por WhatsApp fuera de la ventana de 24 h requiere plantillas aprobadas por Meta (no incluido).
+- El alta lee PDF con texto, no escaneados ni fotos; un negocio nuevo usa la misma skill de ventas (sus reglas son generales,
+  pero los ejemplos son de papel).
 - Los evaluadores son reglas: un caso puede pasar con una respuesta mejorable o fallar por una forma de decir distinta.
 
 ## Relación con Avan en producción

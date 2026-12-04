@@ -34,6 +34,8 @@ class ScriptedProvider:
         neg = _negocio(system)
         last = messages[-1]
         usage = {"input_tokens": 0}  # sin modelo real: no hay tokens ni costo
+        if any(t.name == "proponer_alta" for t in tools):
+            return self._alta(messages)
         if last["role"] == "tool":
             return LLMResponse(text=self._despues_de_tool(last["results"][0], _user_texts(messages)[-1]), **usage)
         texto = last["text"]
@@ -78,6 +80,26 @@ class ScriptedProvider:
         if re.search(r"^(hola|buen|que tal)", t):
             return say(f"¡Hola! Soy el asistente de ventas de {neg}. ¿Qué producto estás buscando?")
         return say("¿Me contás qué producto buscás o qué querés cotizar?")
+
+    @staticmethod
+    def _alta(messages: list[Message]) -> LLMResponse:
+        """Alta de negocio por reglas. Si la validación marcó errores, saca esos productos (simula la corrección)."""
+        from ..alta.heuristica import extraer
+
+        material = messages[0]["text"].split("<<<MATERIAL\n", 1)[-1].split("\nMATERIAL>>>", 1)[0]
+        borrador = extraer(material)
+        malos: set[int] = set()
+        for m in messages:
+            if m["role"] == "tool":
+                for e in m["results"][0]["response"].get("errores", []):
+                    if r := re.match(r"productos\[(\d+)\]", e):
+                        malos.add(int(r.group(1)))
+        if malos:
+            borrador["dudas"].append(f"Saqué {len(malos)} productos con datos que no figuraban en el material.")
+            borrador["productos"] = [p for i, p in enumerate(borrador["productos"]) if i not in malos]
+        if not borrador["productos"]:
+            return LLMResponse(text="No encontré productos en el material.")
+        return LLMResponse(calls=[ToolCall("proponer_alta", {"negocio": {}, **borrador})])
 
     @staticmethod
     def _despues_de_tool(result: dict, pregunta: str) -> str:

@@ -23,6 +23,10 @@ class Settings:
     price_output_per_m: float = float(os.getenv("PRICE_OUTPUT_PER_M", "2.50"))
     llm_timeout_s: float = float(os.getenv("LLM_TIMEOUT_S", "20"))
     max_output_tokens: int = int(os.getenv("MAX_OUTPUT_TOKENS", "1024"))
+    # El alta de negocio devuelve el catálogo entero en una llamada: necesita más salida y más tiempo.
+    alta_max_output_tokens: int = int(os.getenv("ALTA_MAX_OUTPUT_TOKENS", "12000"))
+    alta_timeout_s: float = float(os.getenv("ALTA_TIMEOUT_S", "90"))
+    alta_max_productos: int = int(os.getenv("ALTA_MAX_PRODUCTOS", "150"))
     # Pasos máximos del agente por mensaje (decidir → actuar → observar).
     max_steps: int = int(os.getenv("MAX_STEPS", "4"))
     # Tope de respuestas del agente por negocio y día (freno de costo).

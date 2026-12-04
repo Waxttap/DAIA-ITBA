@@ -14,7 +14,7 @@ from typing import Any, Callable
 from pydantic import BaseModel, Field, ValidationError
 
 from ..catalog import Catalogo, normalizar
-from ..llm.base import ToolSpec
+from ..llm.base import ToolSpec, inline_refs
 from ..memory import Store
 
 
@@ -119,7 +119,7 @@ class Tool:
     fn: Callable[[Ctx, Any], dict[str, Any]]
 
     def spec(self) -> ToolSpec:
-        return ToolSpec(self.name, self.description, self.schema.model_json_schema())
+        return ToolSpec(self.name, self.description, inline_refs(self.schema.model_json_schema()))
 
     def run(self, ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
         try:

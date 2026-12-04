@@ -131,8 +131,10 @@ class Store:
         d["resultado"] = json.loads(d["resultado"]) if d["resultado"] else None
         return d
 
-    def acciones(self, negocio: str | None = None, estado: str | None = None) -> list[dict]:
+    def acciones(self, negocio: str | None = None, estado: str | None = None, tipo: str | None = None) -> list[dict]:
         q, params = "SELECT id FROM acciones WHERE 1=1", []
+        if tipo:
+            q, params = q + " AND tipo=?", [*params, tipo]
         if negocio:
             q, params = q + " AND negocio=?", [*params, negocio]
         if estado:

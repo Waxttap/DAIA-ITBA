@@ -28,6 +28,20 @@ class ToolSpec:
     parameters: dict[str, Any]
 
 
+def inline_refs(schema: dict[str, Any]) -> dict[str, Any]:
+    """Resuelve los $ref/$defs que genera Pydantic para modelos anidados: el esquema de la tool queda autocontenido."""
+    defs = schema.get("$defs", {})
+
+    def res(n: Any) -> Any:
+        if isinstance(n, dict):
+            if "$ref" in n:
+                return res(defs[n["$ref"].split("/")[-1]])
+            return {k: res(v) for k, v in n.items() if k != "$defs"}
+        return [res(x) for x in n] if isinstance(n, list) else n
+
+    return res(schema)
+
+
 # Mensaje neutro del historial de un turno:
 #   {"role": "user", "text": ...}
 #   {"role": "model", "text": ..., "calls": [ToolCall], "raw": ...}

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alta de negocio</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1c2430; --muted:#5d6878; --line:#dfe3ea; --accent:#0b5cad; --accent-soft:#e3effb;
+          --ok:#1f7a3d; --warn:#9a5b00; --bad:#b42318; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; gap:16px; align-items:center; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; }
+  header a { color:var(--accent); }
+  main { max-width:1100px; margin:auto; padding:16px; display:flex; flex-direction:column; gap:16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  h2 { font-size:15px; margin:0 0 12px; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--muted); }
+  input, textarea { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; }
+  button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--accent); }
+  button.bad { background:#fff; color:var(--bad); border-color:var(--bad); }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .estado { font-weight:600; } .estado.pendiente { color:var(--warn); } .estado.activado { color:var(--ok); } .estado.rechazada { color:var(--bad); }
+  .tabla { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; margin:8px 0; font-size:14px; min-width:720px; }
+  th, td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  td input, td textarea { width:100%; padding:4px 6px; }
+  td textarea { min-height:38px; resize:vertical; }
+  tr.quitado td { opacity:.45; }
+  .dudas { background:#fff7e6; border:1px solid #f3d9a4; border-radius:8px; padding:8px 12px 8px 28px; margin:8px 0; }
+  .alta { border:1px solid var(--line); border-radius:10px; padding:12px; margin-top:12px; }
+  .head { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:13px; color:var(--muted); }
+  #estado { margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Alta de negocio</h1>
+  <a href="/">Volver al agente de ventas</a>
+</header>
+<main>
+  <section>
+    <h2>1. Material del cliente</h2>
+    <p class="muted">Subí la lista de productos que mandó el cliente (Excel, CSV, PDF con texto o TXT). El asistente arma un borrador
+      con los datos que figuran; no inventa ni carga precios. Nada se activa hasta que lo apruebes.</p>
+    <form id="form" class="grid">
+      <label>Nombre del negocio <input id="nombre" required maxlength="120" placeholder="Distribuidora Delta"></label>
+      <label>Identificador (slug) <input id="slug" required pattern="[a-z0-9][a-z0-9\-]{1,40}" placeholder="distribuidora-delta"></label>
+      <label>Archivo <input id="archivo" type="file" required accept=".xlsx,.xlsm,.csv,.tsv,.pdf,.txt,.md"></label>
+      <label style="grid-column:1/-1">Notas (lo que sabés y no está en el archivo: rubro, zona, horario)
+        <textarea id="notas" maxlength="1000" rows="2"></textarea></label>
+      <div><button id="enviar">Armar borrador</button></div>
+    </form>
+    <div id="estado" class="muted" aria-live="polite"></div>
+  </section>
+  <section>
+    <h2>2. Revisión: aprobar, editar o rechazar</h2>
+    <div id="altas"></div>
+  </section>
+</main>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const api = async (url, opts = {}) => {
+  const r = await fetch(url, { headers: { 'content-type': 'application/json' }, ...opts });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail ? (typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)) : r.status);
+  return body;
+};
+const CAMPOS = [['nombre', 'Nombre'], ['rubro', 'Rubro'], ['localidad', 'Localidad'], ['zona_entrega', 'Zona de entrega'],
+  ['clientes', 'A quién le vende'], ['horario', 'Horario']];
+
+$('#nombre').oninput = () => {
+  if ($('#slug').dataset.tocado) return;
+  $('#slug').value = $('#nombre').value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+};
+$('#slug').oninput = () => { $('#slug').dataset.tocado = '1'; };
+
+const b64 = (file) => new Promise((ok, mal) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = mal; r.readAsDataURL(file);
+});
+
+$('#form').onsubmit = async (e) => {
+  e.preventDefault();
+  const file = $('#archivo').files[0]; if (!file) return;
+  $('#enviar').disabled = true; $('#estado').textContent = 'Leyendo el material y armando el borrador…';
+  try {
+    const r = await api('/api/altas', { method: 'POST', body: JSON.stringify({
+      slug: $('#slug').value, nombre: $('#nombre').value, notas: $('#notas').value,
+      archivo_nombre: file.name, archivo_b64: await b64(file) }) });
+    const pasos = r.pasos.map(p => p.ok ? 'propuesta válida' : 'propuesta con errores → corrige').join(' → ');
+    $('#estado').textContent = `${r.mensaje} Pasos: ${pasos} · ${r.latencia_ms} ms · ${r.input_tokens + r.output_tokens} tokens · US$ ${r.costo_usd}`;
+    cargar();
+  } catch (err) { $('#estado').textContent = 'Error: ' + err.message; }
+  $('#enviar').disabled = false;
+};
+
+function fila(p, i, editable) {
+  if (!editable) return `<tr><td>${esc(p.codigo)}</td><td>${esc(p.nombre)}</td><td>${esc(p.categoria)}</td><td>${esc(p.ficha)}</td></tr>`;
+  return `<tr data-i="${i}"><td><input data-k="codigo" value="${esc(p.codigo)}" aria-label="Código"></td>
+    <td><input data-k="nombre" value="${esc(p.nombre)}" aria-label="Nombre"></td>
+    <td><input data-k="categoria" value="${esc(p.categoria)}" aria-label="Categoría"></td>
+    <td><textarea data-k="ficha" aria-label="Ficha">${esc(p.ficha)}</textarea></td>
+    <td><label style="flex-direction:row;align-items:center"><input type="checkbox" class="quitar"> Quitar</label></td></tr>`;
+}
+
+async function cargar() {
+  const altas = await api('/api/altas');
+  const box = $('#altas'); box.innerHTML = '';
+  if (!altas.length) { box.innerHTML = '<p class="muted">Todavía no hay borradores.</p>'; return; }
+  for (const a of altas) {
+    const pend = a.estado === 'pendiente', g = a.args;
+    const el = document.createElement('div'); el.className = 'alta';
+    el.innerHTML = `<div class="head"><span class="estado ${esc(a.estado)}">${esc(a.estado)}</span>
+        <span>${esc(g.slug)} · v${a.version} · ${esc(g.fuente.archivo)} · ${g.productos.length} productos</span></div>
+      ${g.dudas.length ? `<ul class="dudas">${g.dudas.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
+      <div class="grid">${CAMPOS.map(([k, t]) => pend
+        ? `<label>${t}<input data-n="${k}" value="${esc(g.negocio[k])}"></label>`
+        : `<div><span class="muted">${t}</span><br>${esc(g.negocio[k]) || '—'}</div>`).join('')}</div>
+      <div class="tabla"><table><thead><tr><th>Código</th><th>Producto</th><th>Categoría</th><th>Ficha</th>${pend ? '<th></th>' : ''}</tr></thead>
+        <tbody>${g.productos.map((p, i) => fila(p, i, pend)).join('')}</tbody></table></div>
+      ${pend ? `<div class="row"><button class="ok">Aprobar y activar</button><button class="ghost save">Guardar cambios</button>
+        <button class="bad no">Rechazar</button></div>`
+      : `<div class="muted">${esc(a.nota)}${a.estado === 'activado' ? ` · <a href="/?negocio=${encodeURIComponent(g.slug)}">Probar el agente de ventas</a>` : ''}</div>`}`;
+    if (pend) {
+      el.querySelectorAll('.quitar').forEach(c => c.onchange = () => c.closest('tr').classList.toggle('quitado', c.checked));
+      const leer = () => ({
+        negocio: Object.fromEntries(CAMPOS.map(([k]) => [k, $(`[data-n="${k}"]`, el).value])),
+        productos: [...el.querySelectorAll('tbody tr')].filter(tr => !$('.quitar', tr).checked).map(tr =>
+          Object.fromEntries(['codigo', 'nombre', 'categoria', 'ficha'].map(k => [k, $(`[data-k="${k}"]`, tr).value]))),
+      });
+      const original = JSON.stringify({ negocio: Object.fromEntries(CAMPOS.map(([k]) => [k, g.negocio[k] ?? ''])),
+        productos: g.productos.map(({ codigo, nombre, categoria, ficha }) => ({ codigo, nombre, categoria, ficha })) });
+      const guardar = () => api(`/api/altas/${a.id}/editar`, { method: 'POST', body: JSON.stringify({ version: a.version, edicion: leer() }) });
+      $('.save', el).onclick = () => guardar().then(cargar).catch(e => alert(e.message));
+      $('.ok', el).onclick = async (ev) => {
+        ev.target.disabled = true;
+        try {
+          const v = JSON.stringify(leer()) !== original ? await guardar() : a;
+          await api(`/api/altas/${a.id}/aprobar`, { method: 'POST', body: JSON.stringify({ version: v.version, args_hash: v.args_hash }) });
+        } catch (e) { alert(e.message); }
+        cargar();
+      };
+      $('.no', el).onclick = async () => {
+        const motivo = prompt('Motivo del rechazo'); if (!motivo) return;
+        await api(`/api/altas/${a.id}/rechazar`, { method: 'POST', body: JSON.stringify({ version: a.version, motivo }) }).catch(e => alert(e.message));
+        cargar();
+      };
+    }
+    box.append(el);
+  }
+}
+cargar();
+</script>
+</body>
+</html>
