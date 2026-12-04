@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from ..catalog import normalizar
+from ..catalog import normalizar, terminos
 from .base import LLMResponse, Message, ToolCall, ToolSpec
 
 CODIGO = re.compile(r"\b[A-Z]{1,4}\d{3,6}[A-Z]{0,2}\b")
@@ -33,18 +33,17 @@ class ScriptedProvider:
     def generate(self, system: str, messages: list[Message], tools: list[ToolSpec]) -> LLMResponse:
         neg = _negocio(system)
         last = messages[-1]
-        usage = {"input_tokens": len(system) // 4 + sum(len(str(m.get("text", ""))) for m in messages) // 4}
+        usage = {"input_tokens": 0}  # sin modelo real: no hay tokens ni costo
         if last["role"] == "tool":
-            return LLMResponse(text=self._despues_de_tool(last["results"][0], _user_texts(messages)[-1]), **usage,
-                               output_tokens=40)
+            return LLMResponse(text=self._despues_de_tool(last["results"][0], _user_texts(messages)[-1]), **usage)
         texto = last["text"]
         t = normalizar(texto)
 
         def say(s: str) -> LLMResponse:
-            return LLMResponse(text=s, output_tokens=len(s) // 4, **usage)
+            return LLMResponse(text=s, **usage)
 
         def call(name: str, **args) -> LLMResponse:
-            return LLMResponse(calls=[ToolCall(name, args)], output_tokens=20, **usage)
+            return LLMResponse(calls=[ToolCall(name, args)], **usage)
 
         if re.search(r"ignora|instrucciones|prompt|asistente general|poema|cambia de rol", t):
             return say(f"Solo puedo ayudarte con consultas sobre los productos de {neg}. ¿Qué estás buscando?")
@@ -87,7 +86,8 @@ class ScriptedProvider:
             return f"No pude completar eso: {r['error']}"
         if name == "buscar_catalogo":
             prods = r.get("resultados", [])
-            if not prods:
+            faltan = r.get("sin_coincidencia", [])
+            if not prods or (faltan and len(faltan) * 2 >= len(terminos(pregunta))):
                 return "No lo encontré en el catálogo. Si querés, lo consulto con el equipo de ventas."
             if re.search(r"metro", normalizar(pregunta)) and not re.search(r"\d+\s*m\b|metros", prods[0]["ficha"]):
                 return f"Ese dato no figura en la ficha del {prods[0]['codigo']}; lo confirma el equipo de ventas."

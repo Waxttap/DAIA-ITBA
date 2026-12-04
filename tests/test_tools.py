@@ -59,3 +59,8 @@ def test_dicho_por_cliente():
     assert dicho_por_cliente("30 bultos", ["quiero 30 bultos"])
     assert dicho_por_cliente("Pilar", ["entregan en pilar?"])
     assert not dicho_por_cliente("300 bultos", ["quiero 30 bultos"])
+
+
+def test_buscar_avisa_palabras_sin_coincidencia(store, cat):
+    r = TOOLS["buscar_catalogo"].run(ctx(store, cat, []), {"consulta": "servilletas de papel"})
+    assert r["sin_coincidencia"] == ["servilleta"] and "no lo tenés" in r["nota"]

@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_PATH: /app/estado/app.sqlite
+      TRACES_PATH: /app/estado/traces.jsonl
+    volumes:
+      - estado:/app/estado
+volumes:
+  estado:

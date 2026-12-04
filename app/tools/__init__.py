@@ -69,11 +69,14 @@ def args_hash(args: dict[str, Any]) -> str:
 # --- implementaciones -------------------------------------------------------------------------------------------------
 def buscar_catalogo(ctx: Ctx, a: BuscarCatalogo) -> dict[str, Any]:
     res = ctx.catalogo.buscar(a.consulta)
-    return {
-        "resultados": [p.model_dump() for p in res],
-        "total_catalogo": len(ctx.catalogo.productos),
-        "nota": "" if res else "Ningún producto coincide. No digas que no existe: pedí más detalle u ofrecé consultarlo.",
-    }
+    faltan = ctx.catalogo.sin_coincidencia(a.consulta)
+    nota = "Ningún producto coincide. No digas que no existe: pedí más detalle u ofrecé consultarlo." if not res else ""
+    if res and faltan:
+        nota = (f"Ningún producto del catálogo menciona: {', '.join(faltan)}. Si eso es el producto que pide el cliente, "
+                "no lo tenés: decilo y ofrecé consultarlo, sin ofrecer los resultados como si fueran eso. Si es un uso o "
+                "un destino (ej. hospital, oficina), los resultados pueden servir.")
+    return {"resultados": [p.model_dump() for p in res], "sin_coincidencia": faltan,
+            "total_catalogo": len(ctx.catalogo.productos), "nota": nota}
 
 
 def proponer_cotizacion(ctx: Ctx, a: ProponerCotizacion) -> dict[str, Any]:

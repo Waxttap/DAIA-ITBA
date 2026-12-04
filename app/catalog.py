@@ -53,7 +53,7 @@ def normalizar(s: str) -> str:
 def terminos(texto: str) -> list[str]:
     out: list[str] = []
     for w in re.findall(r"[a-z0-9]+", normalizar(texto)):
-        if len(w) < 3 or w in STOP:
+        if len(w) < 3 or w in STOP or w.isdigit():
             continue
         w = w[:-1] if len(w) > 4 and w.endswith("s") and not w[-2].isdigit() else w
         if w not in out:
@@ -69,6 +69,11 @@ class Catalogo:
     def por_codigo(self, codigo: str) -> Producto | None:
         c = codigo.strip().upper()
         return next((p for p in self.productos if p.codigo == c), None)
+
+    def sin_coincidencia(self, consulta: str) -> list[str]:
+        """Palabras de la consulta que no aparecen en ningún producto (ej. "servilleta"): el modelo no debe forzar un parecido."""
+        texto = " ".join(normalizar(f"{p.codigo} {p.nombre} {p.categoria} {p.ficha}") for p in self.productos)
+        return [t for t in terminos(consulta) if t not in texto]
 
     def buscar(self, consulta: str, limite: int = 5) -> list[Producto]:
         """Puntaje: código exacto 10, palabra en el nombre 3, en la categoría 2, en la ficha 1."""
